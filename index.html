@@ -1,408 +1,180 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Radiance Analysis Tool</title>
-<style>
-  :root { --bg:#f9f9f7; --panel:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781; --line:#e1e0d9; --axis:#c3c2b7; --accent:#2a78d6; --accentink:#1c5cab; --frame:#1a1a19; --r:6px;
-    --c-sky:#2a78d6; --c-scene:#eb6834; --c-geometry:#1baf7a; --c-rpict:#eda100; --c-rtrace:#e87ba4; --c-post:#008300; --c-rcontrib:#6250d6; --c-matrix:#e34948; --c-reference:#898781; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d0d0d; --panel:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#898781; --line:#2c2c2a; --axis:#383835; --accent:#3987e5; --accentink:#86b6ef; --frame:#000;
-    --c-sky:#3987e5; --c-scene:#d95926; --c-geometry:#199e70; --c-rpict:#c98500; --c-rtrace:#d55181; --c-post:#0ca30c; --c-rcontrib:#9085e9; --c-matrix:#e66767; } }
-  * { box-sizing:border-box; }
-  html,body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 "Instrument Sans","Segoe UI",system-ui,sans-serif; font-variant-numeric:tabular-nums; }
-  header { padding:1rem 1.5rem .5rem; display:flex; align-items:baseline; gap:1.2rem; flex-wrap:wrap; border-bottom:1px solid var(--line); }
-  header h1 { font-size:1.3rem; font-weight:600; margin:0; }
-  header p { margin:0; color:var(--ink2); }
-  #status { margin-left:auto; font-size:.85rem; color:var(--ink2); }
-  #status b { color:var(--accentink); }
-  #status.err { color:#d03b3b; }
-  .layout { display:grid; grid-template-columns:290px 1fr; gap:1rem; padding:1rem 1.5rem 2rem; }
-  @media (max-width:1000px) { .layout { grid-template-columns:1fr; } }
-  aside { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:.8rem 1rem; align-self:start; position:sticky; top:.6rem; max-height:calc(100vh - 1.2rem); overflow:auto; font-size:.9rem; }
-  aside details { border-top:1px solid var(--line); padding:.4rem 0; }
-  aside details:first-of-type { border-top:0; }
-  aside summary { font-weight:600; cursor:pointer; padding:.2rem 0; }
-  .ctl { display:grid; grid-template-columns:1fr auto; gap:.05rem .5rem; align-items:center; margin:.3rem 0; }
-  .ctl label { color:var(--ink2); }
-  .ctl output { text-align:right; min-width:4.5ch; }
-  .ctl input[type=range] { grid-column:1/-1; width:100%; accent-color:var(--accent); margin:0; }
-  .ctl select, .ctl input[type=text] { grid-column:1/-1; font:inherit; padding:.2rem .3rem; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:4px; }
-  .row { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin:.4rem 0; color:var(--ink2); }
-  .row input[type=checkbox] { accent-color:var(--accent); }
-  button { font:inherit; font-size:.88rem; padding:.3rem .65rem; border-radius:var(--r); border:1px solid var(--axis); background:var(--panel); color:var(--ink); cursor:pointer; }
-  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
-  button.small { font-size:.78rem; padding:.15rem .45rem; }
-  button:disabled { opacity:.5; cursor:default; }
-  button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .toolbar { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; margin-bottom:.8rem; font-size:.88rem; color:var(--ink2); }
-  .toolbar label { display:flex; gap:.3rem; align-items:center; }
-  section.block { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); margin-bottom:1rem; }
-  section.block > .head { display:flex; align-items:center; gap:.8rem; padding:.6rem 1rem; cursor:pointer; }
-  section.block > .head h2 { font-size:1.05rem; font-weight:600; margin:0; }
-  section.block > .head .sum { color:var(--ink2); font-size:.85rem; }
-  section.block > .head .tog { margin-left:auto; color:var(--muted); font-size:.8rem; }
-  section.block.closed > .body { display:none; }
-  section.block > .body { padding:0 1rem 1rem; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:.7rem; }
-  .vp { background:var(--bg); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; display:flex; flex-direction:column; position:relative; }
-  .vp.hidden { display:none; }
-  .vp canvas { display:block; width:100%; background:var(--frame); aspect-ratio:4/3; image-rendering:pixelated; }
-  .vp canvas.sq { aspect-ratio:1/1; }
-  .vp canvas.smooth { image-rendering:auto; }
-  .vp .cap { padding:.45rem .6rem .55rem; font-size:.8rem; }
-  .vp .cap h3 { margin:0; font-size:.88rem; font-weight:600; }
-  .vp .time { color:var(--ink2); margin-top:.2rem; }
-  .vp .time b { font-weight:600; color:var(--ink); }
-  .vp .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:.3rem; vertical-align:middle; }
-  .vp .exp { color:var(--ink2); margin-top:.25rem; line-height:1.35; }
-  .vp .cmd { margin-top:.25rem; font:.7rem/1.3 ui-monospace,Menlo,Consolas,monospace; color:var(--muted); word-break:break-all; max-height:5.2em; overflow:auto; }
-  .vp .vals { font-size:.78rem; color:var(--ink2); margin-top:.2rem; }
-  .vp .x { position:absolute; top:4px; right:4px; width:22px; height:22px; padding:0; border-radius:50%; font-size:.8rem; line-height:1; background:rgba(0,0,0,.45); color:#fff; border:0; }
-  .vp .err { color:#d03b3b; font-size:.8rem; }
-  body:not(.show-cmd) .cmd, body:not(.show-exp) .exp, body:not(.show-delta) .vp.delta, body:not(.show-time) .time { display:none; }
-  .legend { display:flex; align-items:center; gap:.4rem; font-size:.75rem; color:var(--ink2); margin-top:.3rem; }
-  .legend .bar { flex:1; height:7px; border-radius:4px; }
-  .hiddenlist { font-size:.8rem; color:var(--ink2); margin:.4rem 0; }
-  .hiddenlist button { margin:.1rem .2rem; }
-  .charts { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
-  @media (max-width:1200px) { .charts { grid-template-columns:1fr; } }
-  .chart { background:var(--bg); border:1px solid var(--line); border-radius:var(--r); padding:.6rem .8rem; }
-  .chart h3 { margin:0 0 .3rem; font-size:.92rem; font-weight:600; }
-  .chart p { margin:0 0 .4rem; color:var(--ink2); font-size:.8rem; }
-  .chart svg { width:100%; height:auto; display:block; }
-  .chart text { font-family:inherit; font-size:11px; fill:var(--ink2); }
-  .chart .ax { stroke:var(--axis); stroke-width:1; }
-  .chart .gl { stroke:var(--line); stroke-width:1; }
-  .chart .lab { fill:var(--ink); }
-  .keys { display:flex; flex-wrap:wrap; gap:.3rem .9rem; font-size:.78rem; color:var(--ink2); margin:.3rem 0 .5rem; }
-  .keys span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:.3rem; vertical-align:-1px; background:var(--k); }
-  table { border-collapse:collapse; width:100%; font-size:.8rem; }
-  th,td { padding:.3rem .45rem; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
-  th:first-child,td:first-child,th.l,td.l { text-align:left; }
-  th { color:var(--ink2); font-weight:600; position:sticky; top:0; background:var(--panel); }
-  tr.sel td { background:color-mix(in srgb, var(--accent) 12%, transparent); }
-  .tablewrap { overflow:auto; max-height:360px; border:1px solid var(--line); border-radius:var(--r); }
-  #tip { position:fixed; pointer-events:none; background:var(--ink); color:var(--bg); font-size:.78rem; padding:.3rem .5rem; border-radius:4px; display:none; z-index:9; max-width:320px; }
-  .busy { opacity:.55; pointer-events:none; }
-  .stat { display:inline-block; margin:.2rem 1.2rem .2rem 0; }
-  .stat b { font-size:1.15rem; font-weight:600; display:block; }
-  .stat span { font-size:.78rem; color:var(--ink2); }
-  .warn { color:#8a5a00; font-size:.8rem; }
-  @media (prefers-reduced-motion:reduce) { * { transition:none!important; } }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Radiance Analysis · Shafiul Islam</title>
+  <meta name="description" content="A test room run through Radiance step by step, every program timed, in the browser. Radiance 6.1 compiled to WebAssembly, or your own Radiance through server.py.">
+  <meta property="og:title" content="Radiance Analysis · Shafiul Islam">
+  <meta property="og:description" content="Radiance daylight simulation, step by step, timed in the browser.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='4' fill='%23c4512f'/%3E%3Crect x='9' y='11' width='14' height='13' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='23' cy='9' r='3.2' fill='%23fff'/%3E%3C/svg%3E">
+  <script>
+    /* theme before paint; the same key as the works site, so a visitor's choice carries over */
+    (function () { var t = "trace", q = new URLSearchParams(location.search).get("theme");
+      try { t = localStorage.getItem("site-theme") || t; } catch (e) {}
+      if (/^(trace|night|clay)$/.test(q || "")) t = q;
+      if (!/^(trace|night|clay)$/.test(t)) t = "trace";
+      document.documentElement.dataset.theme = t; })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+  <link rel="stylesheet" href="assets/site.css?v=1">
 </head>
 <body class="show-exp show-time show-delta">
-<header>
-  <h1>Radiance Analysis Tool</h1>
-  <p>Test room · every panel is one real Radiance step run on this computer, timed with a wall clock</p>
-  <div id="status">Checking Radiance…</div>
-</header>
-<div id="tip"></div>
-<div class="layout">
-<aside>
-  <div class="row"><button id="run" class="primary">Run simulation</button><input id="label" type="text" placeholder="run label (optional)" style="flex:1;min-width:90px;font:inherit;font-size:.85rem;padding:.3rem;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)"></div>
-  <div class="row"><input id="do_pit" type="checkbox" checked><label for="do_pit">Point in time</label><input id="do_annual" type="checkbox" checked><label for="do_annual">Annual</label></div>
-  <details open><summary>Window</summary>
-    <div class="ctl"><label for="wx">Position, left to right (m)</label><output id="wxv"></output><input id="wx" type="range" min="0.3" max="3.7" step="0.05" value="2"></div>
-    <div class="ctl"><label for="wz">Sill height (m)</label><output id="wzv"></output><input id="wz" type="range" min="0.1" max="2.4" step="0.05" value="0.9"></div>
-    <div class="ctl"><label for="ww">Width (m)</label><output id="wwv"></output><input id="ww" type="range" min="0.2" max="3.8" step="0.05" value="1.6"></div>
-    <div class="ctl"><label for="wh">Height (m)</label><output id="whv"></output><input id="wh" type="range" min="0.2" max="2.8" step="0.05" value="1.4"></div>
-    <div class="ctl"><label for="tvis">Glass transmittance</label><output id="tvisv"></output><input id="tvis" type="range" min="0.2" max="0.96" step="0.01" value="0.88"></div>
-  </details>
-  <details><summary>Materials</summary>
-    <div class="ctl"><label for="rw">Wall reflectance</label><output id="rwv"></output><input id="rw" type="range" min="0.05" max="0.95" step="0.01" value="0.6"></div>
-    <div class="ctl"><label for="rf">Floor reflectance</label><output id="rfv"></output><input id="rf" type="range" min="0.05" max="0.95" step="0.01" value="0.3"></div>
-    <div class="ctl"><label for="rc">Ceiling reflectance</label><output id="rcv"></output><input id="rc" type="range" min="0.05" max="0.95" step="0.01" value="0.8"></div>
-    <div class="ctl"><label for="sf">Floor specularity</label><output id="sfv"></output><input id="sf" type="range" min="0" max="0.6" step="0.01" value="0.08"></div>
-  </details>
-  <details><summary>Point-in-time sky (gensky)</summary>
-    <div class="ctl"><label for="skytype">Sky type</label><select id="skytype"><option value="clear">Clear with sun (+s)</option><option value="intermediate">Intermediate with sun (+i)</option><option value="overcast">Overcast (-c)</option><option value="uniform">Uniform (-u)</option></select></div>
-    <div class="ctl"><label for="sky">Diffuse horizontal W/m² (-B)</label><output id="skyv"></output><input id="sky" type="range" min="0" max="300" step="5" value="100"></div>
-    <div class="ctl"><label for="sun">Direct normal W/m²</label><output id="sunv"></output><input id="sun" type="range" min="0" max="900" step="10" value="600"></div>
-    <div class="ctl"><label for="alt">Sun altitude °</label><output id="altv"></output><input id="alt" type="range" min="2" max="88" step="1" value="35"></div>
-    <div class="ctl"><label for="az">Sun azimuth ° (0 = south, + = west)</label><output id="azv"></output><input id="az" type="range" min="-85" max="85" step="1" value="-25"></div>
-  </details>
-  <details><summary>Radiance quality</summary>
-    <div class="ctl"><label for="res">Image width, px</label><output id="resv"></output><input id="res" type="range" min="64" max="640" step="32" value="160"></div>
-    <div class="ctl"><label for="abmax">Max bounces (-ab)</label><output id="abmaxv"></output><input id="abmax" type="range" min="1" max="6" step="1" value="3"></div>
-    <div class="ctl"><label for="ad">Ambient divisions (-ad)</label><output id="adv"></output><input id="ad" type="range" min="16" max="4096" step="16" value="512"></div>
-    <div class="ctl"><label for="as">Ambient supersamples (-as)</label><output id="asv"></output><input id="as" type="range" min="0" max="1024" step="16" value="128"></div>
-    <div class="ctl"><label for="aa">Ambient accuracy (-aa, 0 = no cache)</label><output id="aav"></output><input id="aa" type="range" min="0" max="0.5" step="0.01" value="0.15"></div>
-    <div class="ctl"><label for="ar">Ambient resolution (-ar)</label><output id="arv"></output><input id="ar" type="range" min="8" max="512" step="8" value="64"></div>
-    <div class="row"><input id="glare" type="checkbox" checked><label for="glare">Fisheye render + evalglare</label></div>
-  </details>
-  <details><summary>Sensors</summary>
-    <div class="ctl"><label for="gx">Grid across (x)</label><output id="gxv"></output><input id="gx" type="range" min="2" max="24" step="1" value="8"></div>
-    <div class="ctl"><label for="gy">Grid deep (y)</label><output id="gyv"></output><input id="gy" type="range" min="2" max="30" step="1" value="10"></div>
-    <div class="ctl"><label for="wp">Workplane height (m)</label><output id="wpv"></output><input id="wp" type="range" min="0" max="1.5" step="0.05" value="0.8"></div>
-  </details>
-  <details><summary>Annual settings</summary>
-    <div class="ctl"><label for="epw">Weather file (.epw next to server.py, or full path)</label><select id="epw"><option value="">synthetic year (no EPW)</option></select><input id="epwpath" type="text" placeholder="…or type a path to an .epw"></div>
-    <div class="ctl"><label for="mf">Sky subdivision for DC matrix (MF)</label><output id="mfv"></output><input id="mf" type="range" min="1" max="4" step="1" value="1"></div>
-    <div class="ctl"><label for="mfsun">Sun subdivision (MF, for ASE)</label><output id="mfsunv"></output><input id="mfsun" type="range" min="1" max="6" step="1" value="4"></div>
-    <div class="ctl"><label for="ad_dc">rfluxmtx ambient divisions (-ad)</label><output id="ad_dcv"></output><input id="ad_dc" type="range" min="64" max="8192" step="64" value="512"></div>
-  </details>
-  <div id="side_status" style="margin-top:.6rem;font-size:.82rem;color:var(--ink2)"></div>
-</aside>
+  <header class="top">
+    <a class="name" href="./">Radiance Analysis</a>
+    <span class="count" data-status>Loading Radiance</span>
+    <span class="grow"></span>
+    <div class="themes" role="group" aria-label="Theme">
+      <button type="button" data-theme="trace">Trace</button><button type="button" data-theme="night">Night</button><button type="button" data-theme="clay">Clay</button>
+    </div>
+    <a class="home" href="https://shafiarch.github.io/works_shafi/">Shafiul Islam</a>
+  </header>
 
-<main>
-  <div class="toolbar">
-    <span>Show:</span>
-    <label><input type="checkbox" id="t_exp" checked> plain-language explanations</label>
-    <label><input type="checkbox" id="t_cmd"> command lines</label>
-    <label><input type="checkbox" id="t_time" checked> computation times</label>
-    <label><input type="checkbox" id="t_delta" checked> "what this bounce added" images</label>
-    <label>Exposure <input type="range" id="exp" min="-6" max="4" step="0.25" value="-2" style="width:90px"> <output id="expv">-2</output></label>
-    <label>Lux colours <select id="cmap"><option value="rad">Radiance falsecolor</option><option value="seq">single hue</option></select></label>
-    <button id="exportjson" class="small">Export run JSON</button><button id="exportcsv" class="small">Export history CSV</button>
-  </div>
-
-  <section class="block" id="s_pit"><div class="head"><h2>Point in time</h2><span class="sum" id="pit_sum">—</span><span class="tog">click to collapse</span></div>
-    <div class="body"><div class="hiddenlist" id="pit_hidden"></div><div class="grid" id="pit_grid"></div><div id="pit_err" class="err"></div></div></section>
-
-  <section class="block" id="s_annual"><div class="head"><h2>Annual (daylight-coefficient method)</h2><span class="sum" id="ann_sum">—</span><span class="tog">click to collapse</span></div>
-    <div class="body"><div id="ann_stats"></div><div class="hiddenlist" id="ann_hidden"></div><div class="grid" id="ann_grid"></div><div id="ann_err" class="err"></div></div></section>
-
-  <section class="block" id="s_time"><div class="head"><h2>Where does the time go?</h2><span class="sum" id="time_sum">—</span><span class="tog">click to collapse</span></div>
-    <div class="body">
-      <div class="keys" id="keys"></div>
-      <div class="charts">
-        <div class="chart"><h3>Point in time: time per step, latest run</h3><p>Milliseconds, log scale. Hover a bar for the exact value.</p><div id="ch_pit"></div></div>
-        <div class="chart"><h3>Annual: time per step, latest run</h3><p>The rfluxmtx step is usually the one that grows with scene complexity; the sky matrices grow with the year.</p><div id="ch_ann"></div></div>
-        <div class="chart"><h3>Point in time across runs</h3><p>Each bar is one run, stacked by step. Compare quality settings or window sizes.</p><div id="ch_pit_runs"></div></div>
-        <div class="chart"><h3>Annual across runs</h3><p>Same for the annual workflow.</p><div id="ch_ann_runs"></div></div>
+  <main>
+    <section class="wrap lead">
+      <div>
+        <p class="kicker"><b>Daylight simulation</b>Shafiul Islam</p>
+        <h1>Radiance Analysis</h1>
+        <p class="intro">A test room run through Radiance one step at a time. Every panel is one real Radiance program, timed with a wall clock, so you can see where the time goes: point in time renders, glare, and the annual daylight coefficient method.</p>
+        <p class="now" data-now><b>Radiance in this browser</b><span>Compiled to WebAssembly, nothing to install. Or connect your own Radiance through server.py.</span></p>
       </div>
-    </div></section>
+      <div class="feature" data-scene aria-label="The test room"></div>
+    </section>
 
-  <section class="block" id="s_hist"><div class="head"><h2>Run history</h2><span class="sum" id="hist_sum">—</span><span class="tog">click to collapse</span></div>
-    <div class="body"><p style="color:var(--ink2);font-size:.85rem;margin:.2rem 0 .5rem">Every run is saved in <code id="runsdir"></code> with all intermediate files. Click a row to reload its panels; tick rows to show only those in the charts.</p>
-      <div class="tablewrap"><table id="hist"><thead><tr><th class="l"><input type="checkbox" id="selall" title="select all"></th><th class="l">run</th><th class="l">label</th><th>WWR</th><th>sun alt/az</th><th>-ab</th><th>-ad</th><th>-aa</th><th>px</th><th>sensors</th><th>MF</th><th>mean lux</th><th>DGP</th><th>sDA</th><th>ASE</th><th>point-in-time</th><th>annual</th><th>total</th><th>hour-by-hour est.</th><th></th></tr></thead><tbody></tbody></table></div>
-    </div></section>
-</main>
-</div>
+    <section class="wrap tool">
+      <aside class="controls" aria-label="Settings">
+        <p class="label">Engine</p>
+        <div class="chips" role="group" aria-label="Engine">
+          <button type="button" data-engine="browser" aria-pressed="true">This browser</button><button type="button" data-engine="local" aria-pressed="false">Local Radiance</button>
+        </div>
+        <div class="local-url" data-localurl>
+          <input class="field" id="localurl" type="url" value="http://localhost:8765" spellcheck="false" aria-label="Address of server.py">
+          <button type="button" class="btn small" data-connect>Connect</button>
+        </div>
+        <p class="engine-note" data-enginenote>Loading the Radiance programs</p>
 
-<script>
-(() => {
-'use strict';
-const $ = id => document.getElementById(id);
-const ids = ['wx','wz','ww','wh','tvis','rw','rf','rc','sf','sky','sun','alt','az','res','abmax','ad','as','aa','ar','gx','gy','wp','mf','mfsun','ad_dc'];
-const GROUPS = ['sky','scene','geometry','rpict','rtrace','post','rcontrib','matrix','reference'];
-const GNAME = {sky:'sky (formula)',scene:'scene (oconv)',geometry:'geometry rays',rpict:'rpict (image)',rtrace:'rtrace (sensors)',post:'post-processing',rcontrib:'rcontrib / rfluxmtx (matrix of rays)',matrix:'matrix algebra',reference:'reference probe'};
-const EXPL = {DA:'Daylight autonomy: of the occupied hours (8–18), how many had at least 300 lux at this sensor from daylight alone.', cDA:'Like DA, but an hour at 150 lux counts as half an hour instead of zero.', UDI:'Share of occupied hours in the comfortable band 100–3000 lux.', UDI_low:'Share of occupied hours below 100 lux: too dark.', UDI_high:'Share of occupied hours at 3000 lux or more: probably glare or overheating.', ASE:'Hours in which direct sun alone gave more than 1000 lux here. LM-83 flags a sensor above 250 h.', meanlux:'Plain average of daylight illuminance over occupied hours.', temporal:'Each column is one day, each row one hour: the whole year of room-average illuminance in one picture.', sky_noon:'One column per day: the brightness of every sky patch at 12:30. This is what multiplies the coefficient matrix.'};
-const gcol = g => getComputedStyle(document.documentElement).getPropertyValue('--c-' + g).trim() || '#888';
-let current = null, hist = [], selected = new Set(), hiddenPanels = JSON.parse(localStorage.getItem('rat_hidden') || '[]');
-const P = {};
-function readParams() {
-  for (const id of ids) { P[id] = parseFloat($(id).value); $(id + 'v').textContent = $(id).value; }
-  P.skytype = $('skytype').value; P.glare = $('glare').checked; P.do_pit = $('do_pit').checked; P.do_annual = $('do_annual').checked;
-  P.epw = $('epwpath').value.trim() || $('epw').value; P.label = $('label').value.trim();
-}
-const fmtms = ms => ms >= 1000 ? (ms / 1000).toFixed(2) + ' s' : ms.toFixed(1) + ' ms';
-const fmtn = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)).toString();
+        <div class="runrow">
+          <button type="button" class="btn primary" id="run" disabled>Run simulation</button>
+          <input class="field" id="label" type="text" placeholder="Run label (optional)" aria-label="Run label">
+        </div>
+        <div class="checks">
+          <label><input id="do_pit" type="checkbox" checked> Point in time</label>
+          <label><input id="do_annual" type="checkbox" checked> Annual</label>
+        </div>
+        <div class="progress" data-progress aria-live="polite"></div>
+        <div class="meter" data-meter><i></i></div>
 
-// ------------------------------------------------------------ colour
-const RAD = [[27,21,96],[28,95,179],[32,160,138],[200,198,38],[224,101,31],[164,19,28]];
-const SEQ = ['#cde2fb','#9ec5f4','#6da7ec','#3987e5','#256abf','#184f95','#0d366b'].map(h => [1,3,5].map(i => parseInt(h.slice(i, i + 2), 16)));
-function ramp(t, stops) { const f = Math.min(.9999, Math.max(0, t)) * (stops.length - 1), k = Math.floor(f), u = f - k; return [0,1,2].map(c => Math.round(stops[k][c] * (1 - u) + stops[k + 1][c] * u)); }
-const luxcol = t => ramp(t, $('cmap').value === 'rad' ? RAD : SEQ);
-const seqcol = t => ramp(t, SEQ);
-function tone(v) { const s = v * Math.pow(2, parseFloat($('exp').value)) / 20; return 255 * Math.pow(Math.min(1, Math.max(0, s / (1 + s) * 1.6)), 1 / 2.2); }
-function decode(b64) { const bin = atob(b64), buf = new ArrayBuffer(bin.length), u8 = new Uint8Array(buf); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new Float32Array(buf); }
+        <details open><summary>Window</summary>
+          <div class="ctl"><label for="wx">Position, left to right (m)</label><output id="wxv"></output><input id="wx" type="range" min="0.3" max="3.7" step="0.05" value="2"></div>
+          <div class="ctl"><label for="wz">Sill height (m)</label><output id="wzv"></output><input id="wz" type="range" min="0.1" max="2.4" step="0.05" value="0.9"></div>
+          <div class="ctl"><label for="ww">Width (m)</label><output id="wwv"></output><input id="ww" type="range" min="0.2" max="3.8" step="0.05" value="1.6"></div>
+          <div class="ctl"><label for="wh">Height (m)</label><output id="whv"></output><input id="wh" type="range" min="0.2" max="2.8" step="0.05" value="1.4"></div>
+          <div class="ctl"><label for="tvis">Glass transmissivity</label><output id="tvisv"></output><input id="tvis" type="range" min="0.2" max="0.96" step="0.01" value="0.88"></div>
+          <p class="hint" data-wwr></p>
+        </details>
+        <details><summary>Materials</summary>
+          <div class="ctl"><label for="rw">Wall reflectance</label><output id="rwv"></output><input id="rw" type="range" min="0.05" max="0.95" step="0.01" value="0.6"></div>
+          <div class="ctl"><label for="rf">Floor reflectance</label><output id="rfv"></output><input id="rf" type="range" min="0.05" max="0.95" step="0.01" value="0.3"></div>
+          <div class="ctl"><label for="rc">Ceiling reflectance</label><output id="rcv"></output><input id="rc" type="range" min="0.05" max="0.95" step="0.01" value="0.8"></div>
+          <div class="ctl"><label for="sf">Floor specularity</label><output id="sfv"></output><input id="sf" type="range" min="0" max="0.6" step="0.01" value="0.08"></div>
+        </details>
+        <details><summary>Point in time sky (gensky)</summary>
+          <div class="ctl"><label for="skytype">Sky type</label><select class="field" id="skytype"><option value="clear">Clear with sun (+s)</option><option value="intermediate">Intermediate with sun (+i)</option><option value="overcast">Overcast (-c)</option><option value="uniform">Uniform (-u)</option></select></div>
+          <div class="ctl"><label for="sky">Diffuse horizontal W/m² (-B)</label><output id="skyv"></output><input id="sky" type="range" min="0" max="300" step="5" value="100"></div>
+          <div class="ctl"><label for="sun">Direct normal W/m²</label><output id="sunv"></output><input id="sun" type="range" min="0" max="900" step="10" value="600"></div>
+          <div class="ctl"><label for="alt">Sun altitude °</label><output id="altv"></output><input id="alt" type="range" min="2" max="88" step="1" value="35"></div>
+          <div class="ctl"><label for="az">Sun azimuth ° (0 = south, + = west)</label><output id="azv"></output><input id="az" type="range" min="-85" max="85" step="1" value="-25"></div>
+        </details>
+        <details><summary>Radiance quality</summary>
+          <div class="ctl"><label for="res">Image width, px</label><output id="resv"></output><input id="res" type="range" min="64" max="640" step="32" value="160"></div>
+          <div class="ctl"><label for="abmax">Max bounces (-ab)</label><output id="abmaxv"></output><input id="abmax" type="range" min="1" max="6" step="1" value="3"></div>
+          <div class="ctl"><label for="ad">Ambient divisions (-ad)</label><output id="adv"></output><input id="ad" type="range" min="16" max="4096" step="16" value="512"></div>
+          <div class="ctl"><label for="as">Ambient supersamples (-as)</label><output id="asv"></output><input id="as" type="range" min="0" max="1024" step="16" value="128"></div>
+          <div class="ctl"><label for="aa">Ambient accuracy (-aa, 0 = no cache)</label><output id="aav"></output><input id="aa" type="range" min="0" max="0.5" step="0.01" value="0.15"></div>
+          <div class="ctl"><label for="ar">Ambient resolution (-ar)</label><output id="arv"></output><input id="ar" type="range" min="8" max="512" step="8" value="64"></div>
+          <div class="checks"><label><input id="glare" type="checkbox" checked> Fisheye render + evalglare</label></div>
+        </details>
+        <details><summary>Sensors</summary>
+          <div class="ctl"><label for="gx">Grid across (x)</label><output id="gxv"></output><input id="gx" type="range" min="2" max="24" step="1" value="8"></div>
+          <div class="ctl"><label for="gy">Grid deep (y)</label><output id="gyv"></output><input id="gy" type="range" min="2" max="30" step="1" value="10"></div>
+          <div class="ctl"><label for="wp">Workplane height (m)</label><output id="wpv"></output><input id="wp" type="range" min="0" max="1.5" step="0.05" value="0.8"></div>
+        </details>
+        <details><summary>Annual settings</summary>
+          <div class="ctl"><label for="epw">Weather</label>
+            <select class="field" id="epw"><option value="">Synthetic year (no EPW)</option></select>
+          </div>
+          <div class="file">
+            <label class="btn small" for="epwfile">Choose an .epw</label><input id="epwfile" type="file" accept=".epw,.EPW">
+            <span class="name" data-epwname>No file chosen</span>
+          </div>
+          <p class="hint" data-epwhint>An EPW from climate.onebuilding.org or the EnergyPlus site. Without one, a clearly labelled synthetic year is used.</p>
+          <div class="ctl"><label for="mf">Sky subdivision for DC matrix (MF)</label><output id="mfv"></output><input id="mf" type="range" min="1" max="4" step="1" value="1"></div>
+          <div class="ctl"><label for="mfsun">Sun subdivision (MF, for ASE)</label><output id="mfsunv"></output><input id="mfsun" type="range" min="1" max="6" step="1" value="4"></div>
+          <div class="ctl"><label for="ad_dc">rfluxmtx ambient divisions (-ad)</label><output id="ad_dcv"></output><input id="ad_dc" type="range" min="64" max="8192" step="64" value="512"></div>
+          <p class="hint" data-mfhint></p>
+        </details>
+        <details><summary>Defaults</summary>
+          <p class="hint">Settings are remembered in this browser.</p>
+          <div class="file"><button type="button" class="btn small" data-reset>Reset all settings</button></div>
+        </details>
+      </aside>
 
-// ------------------------------------------------------------ panels
-function panel(sec, img, step) {
-  const key = sec + ':' + img.step + (img.key ? ':' + img.key : '');
-  const el = document.createElement('div'); el.className = 'vp' + (/_delta$|^specular$/.test(img.step) ? ' delta' : ''); el.dataset.key = key;
-  if (hiddenPanels.includes(key)) el.classList.add('hidden');
-  const cv = document.createElement('canvas'); el.appendChild(cv);
-  const x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.title = 'hide this panel'; x.onclick = () => { hiddenPanels.push(key); localStorage.setItem('rat_hidden', JSON.stringify(hiddenPanels)); el.classList.add('hidden'); hiddenList(sec); }; el.appendChild(x);
-  const cap = document.createElement('div'); cap.className = 'cap';
-  const g = step ? step.group : 'post';
-  cap.innerHTML = `<h3>${img.label}</h3>` +
-    (step ? `<div class="time"><span class="dot" style="background:${gcol(g)}"></span>computation time: <b>${fmtms(step.ms)}</b>${step.ok ? '' : ' · <span class="err">failed</span>'}</div>` : `<div class="time">derived from the panels above, no extra Radiance time</div>`) +
-    `<div class="vals"></div><div class="legend" style="display:none"><span class="lo"></span><div class="bar"></div><span class="hi"></span></div>` +
-    (step ? `<div class="exp">${img.key && EXPL[img.key] ? EXPL[img.key] : step.explain}</div><div class="cmd">${step.cmd}</div>${step.ok ? '' : `<div class="err">${step.err.replace(/\n/g, '<br>')}</div>`}` : '');
-  el.appendChild(cap);
-  el._img = img; el._cv = cv; el._cap = cap;
-  drawPanel(el);
-  return el;
-}
-function drawPanel(el) {
-  const img = el._img, cv = el._cv, ctx = cv.getContext('2d'), vals = el._cap.querySelector('.vals'), leg = el._cap.querySelector('.legend');
-  cv.classList.toggle('sq', img.nx === img.ny && img.kind !== 'grid');
-  if (img.kind === 'grid') {
-    const nx = img.nx, ny = img.ny, C = 48; cv.width = nx * C; cv.height = ny * C; cv.classList.add('smooth'); cv.style.aspectRatio = `${nx}/${ny}`;
-    let mx = 0, mn = 1e30, sum = 0; img.data.forEach(r => r.forEach(v => { mx = Math.max(mx, v); mn = Math.min(mn, v); sum += v; }));
-    const isPct = /%/.test(img.label), isHours = /^Hours/.test(img.label), isLux = !isPct && !isHours && /lux/i.test(img.label);
-    const tOf = v => isLux ? (mx > 10 ? Math.log10(Math.max(v, 10) / 10) / Math.log10(Math.max(mx, 11) / 10) : 0) : isPct ? v / 100 : (mx > 0 ? v / mx : 0);
-    ctx.font = `${Math.round(C * 0.3)}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const v = img.data[j][i], c = isLux ? luxcol(tOf(v)) : seqcol(tOf(v)), x = i * C, y = (ny - 1 - j) * C;
-      ctx.fillStyle = `rgb(${c})`; ctx.fillRect(x, y, C, C);
-      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, C - 1, C - 1);
-      const txt = fmtn(v); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.strokeText(txt, x + C / 2, y + C / 2); ctx.fillStyle = '#fff'; ctx.fillText(txt, x + C / 2, y + C / 2);
-    }
-    const unit = isLux ? ' lux' : isPct ? ' %' : isHours ? ' h' : '';
-    vals.textContent = `${nx} × ${ny} sensors · min ${fmtn(mn)} · mean ${fmtn(sum / (nx * ny))} · max ${fmtn(mx)}${unit} · window wall at the bottom`;
-    leg.style.display = 'flex'; leg.querySelector('.lo').textContent = isLux ? '10 lux' : isPct ? '0 %' : '0'; leg.querySelector('.hi').textContent = isLux ? fmtn(mx) + ' lux (log)' : isPct ? '100 %' : fmtn(mx) + unit;
-    leg.querySelector('.bar').style.background = `linear-gradient(90deg,${(isLux && $('cmap').value === 'rad' ? RAD : SEQ).map(c => `rgb(${c})`).join(',')})`;
-    cv.onmousemove = e => { const r = cv.getBoundingClientRect(), i = Math.floor((e.clientX - r.left) / r.width * nx), j = ny - 1 - Math.floor((e.clientY - r.top) / r.height * ny); if (img.data[j] && img.data[j][i] !== undefined) tip(e, `sensor x${i + 1} y${j + 1}: ${fmtn(img.data[j][i])}${unit}`); };
-    cv.onmouseleave = hideTip; return;
-  }
-  const arr = img._f || (img._f = decode(img.data)), nx = img.nx, ny = img.ny; cv.width = nx; cv.height = ny;
-  const id = ctx.createImageData(nx, ny);
-  if (img.kind === 'matrix') {
-    cv.classList.add('smooth'); cv.style.aspectRatio = Math.max(1.2, Math.min(4, nx / ny)) + '/1';
-    let mx = 0, mn = 1e30; for (let i = 0; i < arr.length; i++) { if (arr[i] > mx) mx = arr[i]; if (arr[i] < mn) mn = arr[i]; }
-    const lg = mx > 0 && mx / Math.max(mn, 1e-9) > 100;
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const v = arr[j * nx + i], t = lg ? Math.log10(Math.max(v, mx / 1e4)) / Math.log10(mx) - Math.log10(mx / 1e4) / Math.log10(mx) : v / mx;
-      const tt = lg ? (Math.log10(Math.max(v, mx / 1e4)) - Math.log10(mx / 1e4)) / 4 : t, c = seqcol(tt), k = (j * nx + i) * 4;
-      id.data[k] = c[0]; id.data[k + 1] = c[1]; id.data[k + 2] = c[2]; id.data[k + 3] = 255;
-    }
-    ctx.putImageData(id, 0, 0);
-    vals.textContent = `${ny} rows × ${nx} columns · max ${mx.toPrecision(3)}${lg ? ' · log colour scale' : ''}`;
-    leg.style.display = 'flex'; leg.querySelector('.lo').textContent = lg ? '≤ max/10⁴' : '0'; leg.querySelector('.hi').textContent = mx.toPrecision(3); leg.querySelector('.bar').style.background = `linear-gradient(90deg,${SEQ.map(c => `rgb(${c})`).join(',')})`;
-    cv.onmousemove = e => { const r = cv.getBoundingClientRect(), i = Math.floor((e.clientX - r.left) / r.width * nx), j = Math.floor((e.clientY - r.top) / r.height * ny); tip(e, `row ${j + 1}, col ${i + 1}: ${arr[j * nx + i].toPrecision(4)}`); };
-    cv.onmouseleave = hideTip; return;
-  }
-  let lum = 0;
-  for (let i = 0; i < nx * ny; i++) {
-    const k = i * 4;
-    if (img.kind === 'rgb01') { id.data[k] = arr[i * 3] * 255; id.data[k + 1] = arr[i * 3 + 1] * 255; id.data[k + 2] = arr[i * 3 + 2] * 255; }
-    else { id.data[k] = tone(arr[i * 3]); id.data[k + 1] = tone(arr[i * 3 + 1]); id.data[k + 2] = tone(arr[i * 3 + 2]); lum += 179 * (0.265 * arr[i * 3] + 0.670 * arr[i * 3 + 1] + 0.065 * arr[i * 3 + 2]); }
-    id.data[k + 3] = 255;
-  }
-  ctx.putImageData(id, 0, 0);
-  if (img.kind === 'hdr') { vals.textContent = `${nx} × ${ny} px · mean luminance ${fmtn(lum / (nx * ny))} cd/m²`;
-    cv.onmousemove = e => { const r = cv.getBoundingClientRect(), i = Math.floor((e.clientX - r.left) / r.width * nx), j = Math.floor((e.clientY - r.top) / r.height * ny), q = (j * nx + i) * 3; tip(e, `${fmtn(179 * (0.265 * arr[q] + 0.670 * arr[q + 1] + 0.065 * arr[q + 2]))} cd/m²`); }; cv.onmouseleave = hideTip; }
-}
-function tip(e, txt) { const t = $('tip'); t.style.display = 'block'; t.textContent = txt; t.style.left = (e.clientX + 12) + 'px'; t.style.top = (e.clientY + 12) + 'px'; }
-function hideTip() { $('tip').style.display = 'none'; }
-function hiddenList(sec) {
-  const box = $(sec === 'pit' ? 'pit_hidden' : 'ann_hidden'); box.innerHTML = '';
-  const mine = hiddenPanels.filter(k => k.startsWith(sec + ':'));
-  if (!mine.length) return;
-  box.append('Hidden panels: ');
-  for (const k of mine) { const b = document.createElement('button'); b.className = 'small'; b.textContent = '+ ' + k.split(':').slice(1).join(' '); b.onclick = () => { hiddenPanels = hiddenPanels.filter(x => x !== k); localStorage.setItem('rat_hidden', JSON.stringify(hiddenPanels)); document.querySelectorAll(`.vp[data-key="${k}"]`).forEach(el => el.classList.remove('hidden')); hiddenList(sec); }; box.appendChild(b); }
-}
+      <div class="results">
+        <div class="toolbar">
+          <div class="grp chips" role="group" aria-label="Show">
+            <span class="lab">Show</span>
+            <button type="button" data-show="show-exp" aria-pressed="true">Explanations</button>
+            <button type="button" data-show="show-cmd" aria-pressed="false">Command lines</button>
+            <button type="button" data-show="show-time" aria-pressed="true">Times</button>
+            <button type="button" data-show="show-delta" aria-pressed="true">Bounce differences</button>
+          </div>
+          <label class="exp">Exposure <input type="range" id="exp" min="-6" max="4" step="0.25" value="-2"> <output id="expv">-2</output></label>
+          <div class="grp chips" role="group" aria-label="Lux colours">
+            <span class="lab">Lux colours</span>
+            <button type="button" data-cmap="rad" aria-pressed="true">Radiance falsecolor</button>
+            <button type="button" data-cmap="seq" aria-pressed="false">Single hue</button>
+          </div>
+        </div>
 
-function showRun(r) {
-  current = r;
-  for (const [sec, gridId, errId, sumId] of [['pit', 'pit_grid', 'pit_err', 'pit_sum'], ['annual', 'ann_grid', 'ann_err', 'ann_sum']]) {
-    const grid = $(gridId); grid.innerHTML = '';
-    const byStep = {}; for (const img of r[sec].imgs) (byStep[img.step] = byStep[img.step] || []).push(img);
-    const stepsDone = new Set();
-    for (const s of r[sec].steps) {
-      stepsDone.add(s.name);
-      const imgs = byStep[s.name] || [];
-      if (imgs.length) { for (const img of imgs) grid.appendChild(panel(sec, img, s)); if (s.name === 'direct_glossy' && byStep.specular) for (const img of byStep.specular) grid.appendChild(panel(sec, img, null)); if (/^ab\d$/.test(s.name) && byStep[s.name + '_delta']) for (const img of byStep[s.name + '_delta']) grid.appendChild(panel(sec, img, null)); continue; }
-      const el = document.createElement('div'); el.className = 'vp'; const key = sec + ':' + s.name; el.dataset.key = key; if (hiddenPanels.includes(key)) el.classList.add('hidden');
-      const ex = Object.entries(s).filter(([k]) => !['name', 'group', 'cmd', 'ms', 'ok', 'err', 'explain'].includes(k)).map(([k, v]) => `${k}: ${typeof v === 'number' ? fmtn(v) : v}`).join(' · ');
-      el.innerHTML = `<div class="cap" style="border-left:4px solid ${gcol(s.group)}"><h3>${s.name}</h3><div class="time">computation time: <b>${fmtms(s.ms)}</b>${s.ok ? '' : ' · <span class="err">failed</span>'}</div><div class="vals">${ex}</div><div class="exp">${s.explain}</div><div class="cmd">${s.cmd}</div>${s.ok ? '' : `<div class="err">${s.err.replace(/\n/g, '<br>')}</div>`}</div>`;
-      const x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.onclick = () => { hiddenPanels.push(key); localStorage.setItem('rat_hidden', JSON.stringify(hiddenPanels)); el.classList.add('hidden'); hiddenList(sec); }; el.appendChild(x);
-      grid.appendChild(el);
-    }
-    $(errId).textContent = r[sec].error || '';
-    $(sumId).textContent = r[sec].steps.length ? `${r[sec].steps.length} steps · ${fmtms(r[sec].total_ms)}` : 'not run';
-    hiddenList(sec);
-  }
-  const m = r.annual.steps.find(s => s.name === 'metrics'), bf = r.annual.steps.find(s => s.name === 'brute_force_probe'), w = r.annual.steps.find(s => s.name === 'weather');
-  $('ann_stats').innerHTML = m && m.ok ? `<div class="stat"><b>${m.sDA_300_50.toFixed(0)} %</b><span>sDA 300/50</span></div><div class="stat"><b>${m.ASE_1000_250.toFixed(0)} %</b><span>ASE 1000/250</span></div><div class="stat"><b>${m.mean_DA.toFixed(0)} %</b><span>mean DA</span></div><div class="stat"><b>${m.mean_UDI.toFixed(0)} %</b><span>mean UDI</span></div><div class="stat"><b>${fmtn(m.mean_lux_occupied)}</b><span>mean lux, occupied 8–18</span></div>` +
-    (bf && bf.ok ? `<div class="stat"><b>${fmtms(r.annual.total_ms)}</b><span>whole annual workflow</span></div><div class="stat"><b>${(bf.estimated_hour_by_hour_s / 60).toFixed(1)} min</b><span>estimated hour-by-hour (${bf.daylit_hours} daylit h × ${fmtms(bf.one_hour_ms)})</span></div>` : '') +
-    (w && /SYNTHETIC/.test(w.source || '') ? `<div class="warn">Weather is a synthetic year: shapes are realistic, numbers are not a real climate. Put an .epw next to server.py for real data.</div>` : '') : '';
-  $('time_sum').textContent = `total ${fmtms(r.total_ms)} · ${r.machine.radiance} · ${r.machine.cpu_count} CPUs`;
-  drawCharts();
-}
+        <section class="block" id="s_pit"><h2 class="head"><button type="button" aria-expanded="true"><span class="t">Point in time</span><span class="sum" id="pit_sum">Not run yet</span><span class="tog">Collapse</span></button></h2>
+          <div class="body"><div class="hiddenlist" id="pit_hidden"></div><div class="panels" id="pit_grid"><p class="empty">Press Run simulation. The panels appear one by one as each Radiance step finishes.</p></div><div class="errbox" id="pit_err"></div></div></section>
 
-// ------------------------------------------------------------ charts
-function barChart(container, steps) {
-  container.innerHTML = '';
-  if (!steps || !steps.length) { container.innerHTML = '<p>no data</p>'; return; }
-  const W = 520, rowH = 22, L = 130, R = 70, H = steps.length * rowH + 30;
-  const mx = Math.max(...steps.map(s => s.ms), 1), mn = 1, lx = v => L + (Math.log10(Math.max(v, mn)) - 0) / (Math.log10(mx) - 0 || 1) * (W - L - R);
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="time per step">`;
-  for (let e = 0; e <= Math.ceil(Math.log10(mx)); e++) { const v = Math.pow(10, e); if (v > mx * 1.2) break; s += `<line class="gl" x1="${lx(v)}" x2="${lx(v)}" y1="4" y2="${H - 22}"/><text x="${lx(v)}" y="${H - 8}" text-anchor="middle">${fmtms(v)}</text>`; }
-  steps.forEach((st, i) => { const y = 8 + i * rowH, x1 = lx(st.ms); s += `<text class="lab" x="${L - 6}" y="${y + 12}" text-anchor="end">${st.name}</text><rect x="${L}" y="${y + 2}" width="${Math.max(2, x1 - L)}" height="${rowH - 6}" rx="3" fill="${gcol(st.group)}" data-t="${st.name}: ${fmtms(st.ms)} (${GNAME[st.group]})"/><text x="${x1 + 4}" y="${y + 12}">${fmtms(st.ms)}</text>`; });
-  s += `<line class="ax" x1="${L}" x2="${L}" y1="4" y2="${H - 22}"/></svg>`; container.innerHTML = s;
-  container.querySelectorAll('rect').forEach(r => { r.onmousemove = e => tip(e, r.dataset.t); r.onmouseleave = hideTip; });
-}
-function stackChart(container, runs, sec) {
-  container.innerHTML = '';
-  const rows = runs.filter(r => r[sec] && r[sec].length);
-  if (!rows.length) { container.innerHTML = '<p>no runs yet</p>'; return; }
-  const W = 520, rowH = 24, L = 120, R = 70, H = rows.length * rowH + 30;
-  const tot = rows.map(r => r[sec].reduce((a, s) => a + s.ms, 0)), mx = Math.max(...tot, 1), sx = v => L + v / mx * (W - L - R);
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="time per run">`;
-  const nt = 4; for (let k = 0; k <= nt; k++) { const v = mx * k / nt; s += `<line class="gl" x1="${sx(v)}" x2="${sx(v)}" y1="4" y2="${H - 22}"/><text x="${sx(v)}" y="${H - 8}" text-anchor="middle">${fmtms(v)}</text>`; }
-  rows.forEach((r, i) => { const y = 8 + i * rowH; let acc = 0; s += `<text class="lab" x="${L - 6}" y="${y + 13}" text-anchor="end">${(r.label || r.id.slice(9)).slice(0, 16)}</text>`;
-    for (const st of r[sec]) { const x0 = sx(acc), x1 = sx(acc + st.ms); if (x1 - x0 > 0.5) s += `<rect x="${x0}" y="${y + 2}" width="${Math.max(1, x1 - x0 - 2)}" height="${rowH - 7}" rx="2" fill="${gcol(st.group)}" data-t="${r.label || r.id} · ${st.name}: ${fmtms(st.ms)} of ${fmtms(tot[i])}"/>`; acc += st.ms; }
-    s += `<text x="${sx(acc) + 4}" y="${y + 13}">${fmtms(acc)}</text>`; });
-  s += `<line class="ax" x1="${L}" x2="${L}" y1="4" y2="${H - 22}"/></svg>`; container.innerHTML = s;
-  container.querySelectorAll('rect').forEach(r => { r.onmousemove = e => tip(e, r.dataset.t); r.onmouseleave = hideTip; });
-}
-function drawCharts() {
-  $('keys').innerHTML = GROUPS.map(g => `<span style="--k:${gcol(g)}">${GNAME[g]}</span>`).join('');
-  if (current) { barChart($('ch_pit'), current.pit.steps); barChart($('ch_ann'), current.annual.steps); }
-  const rows = selected.size ? hist.filter(h => selected.has(h.id)) : hist.slice(-12);
-  stackChart($('ch_pit_runs'), rows, 'pit'); stackChart($('ch_ann_runs'), rows, 'annual');
-}
+        <section class="block" id="s_annual"><h2 class="head"><button type="button" aria-expanded="true"><span class="t">Annual, daylight coefficient method</span><span class="sum" id="ann_sum">Not run yet</span><span class="tog">Collapse</span></button></h2>
+          <div class="body"><div id="ann_stats"></div><div class="hiddenlist" id="ann_hidden"></div><div class="panels" id="ann_grid"></div><div class="errbox" id="ann_err"></div></div></section>
 
-// ------------------------------------------------------------ history
-function drawHist() {
-  const tb = $('hist').querySelector('tbody'); tb.innerHTML = '';
-  for (const h of [...hist].reverse()) {
-    const tr = document.createElement('tr'); if (current && current.id === h.id) tr.classList.add('sel');
-    const p = h.params, s = h.summary, ptot = h.pit.reduce((a, x) => a + x.ms, 0), atot = h.annual.reduce((a, x) => a + x.ms, 0);
-    tr.innerHTML = `<td class="l"><input type="checkbox" ${selected.has(h.id) ? 'checked' : ''}></td><td class="l">${h.id}</td><td class="l">${h.label || ''}</td><td>${(p.wwr * 100).toFixed(0)} %</td><td>${p.alt}/${p.az}</td><td>${p.abmax}</td><td>${p.ad}</td><td>${p.aa}</td><td>${p.res}</td><td>${p.gx * p.gy}</td><td>${p.mf}/${p.mfsun}</td>` +
-      `<td>${s.mean_lux !== undefined ? fmtn(s.mean_lux) : '–'}</td><td>${s.dgp !== undefined ? s.dgp.toFixed(2) : '–'}</td><td>${s.sDA_300_50 !== undefined ? s.sDA_300_50.toFixed(0) + ' %' : '–'}</td><td>${s.ASE_1000_250 !== undefined ? s.ASE_1000_250.toFixed(0) + ' %' : '–'}</td>` +
-      `<td>${ptot ? fmtms(ptot) : '–'}</td><td>${atot ? fmtms(atot) : '–'}</td><td><b>${fmtms(h.total_ms)}</b></td><td>${s.estimated_hour_by_hour_s ? (s.estimated_hour_by_hour_s / 60).toFixed(1) + ' min' : '–'}</td><td><button class="small" title="delete this run">delete</button></td>`;
-    tr.querySelector('input').onchange = e => { e.target.checked ? selected.add(h.id) : selected.delete(h.id); drawCharts(); };
-    tr.querySelector('button').onclick = async e => { e.stopPropagation(); if (!confirm('Delete run ' + h.id + '?')) return; await fetch('/delete', { method: 'POST', body: JSON.stringify({ id: h.id }) }); await loadHist(); };
-    tr.onclick = async e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return; const r = await (await fetch('/run/' + h.id)).json(); showRun(r); drawHist(); };
-    tb.appendChild(tr);
-  }
-  $('hist_sum').textContent = hist.length + ' runs saved';
-}
-async function loadHist() { hist = await (await fetch('/history')).json(); drawHist(); drawCharts(); }
+        <section class="block" id="s_time"><h2 class="head"><button type="button" aria-expanded="true"><span class="t">Where does the time go?</span><span class="sum" id="time_sum"></span><span class="tog">Collapse</span></button></h2>
+          <div class="body">
+            <div class="keys" id="keys"></div>
+            <div class="charts">
+              <div class="chart"><h3>Point in time, time per step</h3><p>Latest run. Milliseconds on a log scale; hover a bar for the exact value.</p><div id="ch_pit"></div></div>
+              <div class="chart"><h3>Annual, time per step</h3><p>rfluxmtx usually grows with scene complexity; the sky matrices grow with the year.</p><div id="ch_ann"></div></div>
+              <div class="chart"><h3>Point in time across runs</h3><p>Each bar is one run, split by step. Compare quality settings, window sizes or engines.</p><div id="ch_pit_runs"></div></div>
+              <div class="chart"><h3>Annual across runs</h3><p>The same for the annual workflow.</p><div id="ch_ann_runs"></div></div>
+            </div>
+          </div></section>
 
-// ------------------------------------------------------------ run
-async function runSim() {
-  readParams(); if (!P.do_pit && !P.do_annual) return;
-  $('run').disabled = true; document.querySelector('main').classList.add('busy');
-  const t0 = performance.now(); let tick = setInterval(() => $('side_status').textContent = `Running Radiance… ${((performance.now() - t0) / 1000).toFixed(0)} s`, 500);
-  try {
-    const r = await (await fetch('/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(P) })).json();
-    if (r.ok === false) throw new Error(r.error);
-    showRun(r); await loadHist(); $('side_status').textContent = `Done in ${fmtms(r.total_ms)} · saved as ${r.id}`;
-  } catch (e) { $('side_status').innerHTML = '<span style="color:#d03b3b">' + e.message.replace(/\n/g, '<br>') + '</span>'; }
-  finally { clearInterval(tick); $('run').disabled = false; document.querySelector('main').classList.remove('busy'); }
-}
+        <section class="block" id="s_hist"><h2 class="head"><button type="button" aria-expanded="true"><span class="t">Run history</span><span class="sum" id="hist_sum"></span><span class="tog">Collapse</span></button></h2>
+          <div class="body">
+            <p class="histnote" id="histnote">Browser runs are kept in this browser. Click a row to show its panels; tick rows to compare only those in the charts.</p>
+            <div class="histbar">
+              <button type="button" class="btn small" id="exportjson">Export run JSON</button>
+              <button type="button" class="btn small" id="exportcsv">Export history CSV</button>
+            </div>
+            <div class="tablewrap"><table id="hist"><thead><tr><th class="l"><input type="checkbox" id="selall" aria-label="Select all runs"></th><th class="l">Run</th><th class="l">Engine</th><th class="l">Label</th><th>WWR</th><th>Sun alt/az</th><th>-ab</th><th>-ad</th><th>-aa</th><th>px</th><th>Sensors</th><th>MF</th><th>Mean lux</th><th>DGP</th><th>sDA</th><th>ASE</th><th>Point in time</th><th>Annual</th><th>Total</th><th>Hour by hour</th><th></th></tr></thead><tbody></tbody></table></div>
+          </div></section>
+      </div>
+    </section>
+  </main>
 
-// ------------------------------------------------------------ wiring
-for (const id of ids) $(id).addEventListener('input', readParams);
-$('run').onclick = runSim;
-for (const [t, cls] of [['t_exp', 'show-exp'], ['t_cmd', 'show-cmd'], ['t_time', 'show-time'], ['t_delta', 'show-delta']]) $(t).onchange = e => document.body.classList.toggle(cls, e.target.checked);
-$('exp').oninput = () => { $('expv').textContent = $('exp').value; document.querySelectorAll('.vp').forEach(el => el._img && el._img.kind === 'hdr' && drawPanel(el)); };
-$('cmap').onchange = () => document.querySelectorAll('.vp').forEach(el => el._img && el._img.kind === 'grid' && drawPanel(el));
-document.querySelectorAll('section.block > .head').forEach(h => h.onclick = () => h.parentElement.classList.toggle('closed'));
-$('selall').onchange = e => { selected = e.target.checked ? new Set(hist.map(h => h.id)) : new Set(); drawHist(); drawCharts(); };
-$('exportjson').onclick = () => { if (!current) return; const c = JSON.parse(JSON.stringify(current)); for (const s of ['pit', 'annual']) c[s].imgs = c[s].imgs.map(i => ({ ...i, data: i.kind === 'grid' ? i.data : '(binary omitted, see runs folder)' })); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(c, null, 1)], { type: 'application/json' })); a.download = current.id + '.json'; a.click(); };
-$('exportcsv').onclick = () => { const names = [...new Set(hist.flatMap(h => [...h.pit.map(s => 'pit_' + s.name), ...h.annual.map(s => 'annual_' + s.name)]))];
-  const head = ['id', 'label', 'wwr', 'alt', 'az', 'abmax', 'ad', 'aa', 'ar', 'res', 'sensors', 'mf', 'mfsun', 'ad_dc', 'mean_lux', 'dgp', 'sDA', 'ASE', 'total_ms', ...names.map(n => n + '_ms')];
-  const rows = hist.map(h => { const t = {}; h.pit.forEach(s => t['pit_' + s.name] = s.ms); h.annual.forEach(s => t['annual_' + s.name] = s.ms); const p = h.params, s = h.summary;
-    return [h.id, h.label, p.wwr, p.alt, p.az, p.abmax, p.ad, p.aa, p.ar, p.res, p.gx * p.gy, p.mf, p.mfsun, p.ad_dc, s.mean_lux ?? '', s.dgp ?? '', s.sDA_300_50 ?? '', s.ASE_1000_250 ?? '', h.total_ms, ...names.map(n => t[n] ?? '')].join(','); });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...rows].join('\n')], { type: 'text/csv' })); a.download = 'radiance_timings.csv'; a.click(); };
-readParams();
-fetch('/status').then(r => r.json()).then(s => {
-  $('runsdir').textContent = s.runs_dir;
-  for (const f of s.epw_files) { const o = document.createElement('option'); o.value = f; o.textContent = f; $('epw').appendChild(o); }
-  if (s.epw_files.length) $('epw').value = s.epw_files[0];
-  if (s.ok) { $('status').innerHTML = `<b>${s.version}</b> · ${s.cpu} CPUs` + (s.optional_missing.length ? ` · optional missing: ${s.optional_missing.join(', ')}` : ''); loadHist(); }
-  else { $('status').className = 'err'; $('status').textContent = 'Radiance commands missing on PATH: ' + s.missing.join(', ') + ' — add the Radiance bin folder to PATH and restart server.py'; }
-}).catch(() => { $('status').className = 'err'; $('status').textContent = 'Cannot reach server.py — start it with: python server.py'; });
-})();
-</script>
+  <footer class="foot">
+    <div class="wrap">
+      <span>Shafiul Islam · Radiance Analysis · Radiance by LBNL, compiled to WebAssembly (<a href="radiance/LICENSE.txt">licence</a>)</span>
+      <span><a href="https://shafiarch.github.io/works_shafi/">Works</a> · <a href="https://shafiarch.github.io/visual_radiance/">Visual Radiance</a> · <a href="https://shafiarch.github.io/Sky_Vivaldi/">Sky Vivaldi</a> · <a href="https://github.com/ShafiArch/web_radiance_analysis">Source</a></span>
+    </div>
+  </footer>
+  <div id="tip" role="tooltip"></div>
+  <script src="assets/app.js?v=1"></script>
 </body>
 </html>
